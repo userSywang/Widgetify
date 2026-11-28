@@ -34,6 +34,19 @@ final class FakeNotion {
 }
 @main struct InspirationNotionTests {
     static func main() throws {
+        let legacy = "记录时间：2026-11-17T09:44:00.000+08:00"
+        precondition(InspirationNotion.contextForDisplay(legacy).isEmpty)
+        precondition(InspirationNotion.contextForDisplay("真实想法\n\n" + legacy + "\n\n继续保留") == "真实想法\n\n继续保留")
+        precondition(InspirationNotion.contextForDisplay("记录时间：2026-11-17T01:44:00Z").isEmpty)
+        let userText = "讨论记录时间：2026-11-17T09:44:00.000+08:00 的含义"
+        precondition(InspirationNotion.contextForDisplay(userText) == userText)
+        precondition(InspirationNotion.contextForDisplay("记录时间：不是日期") == "记录时间：不是日期")
+        var legacyEntry = InspirationEntry(text:"正文原样保留",context:legacy)
+        legacyEntry.createdAt = ISO8601DateFormatter().date(from:"2026-11-17T01:44:32Z")!
+        legacyEntry.notionDetails = legacy
+        precondition(legacyEntry.displayContext.isEmpty && legacyEntry.displayDetails.isEmpty)
+        precondition(legacyEntry.context == legacy && legacyEntry.notionDetails == legacy)
+        precondition(InspirationNotion.contextForDisplay(legacy, recordedAt:Date(timeIntervalSince1970:0)) == legacy)
         let savedZone = NSTimeZone.default
         NSTimeZone.default = TimeZone(secondsFromGMT: -8 * 3600)!
         let timestamp = ISO8601DateFormatter().date(from: "2026-11-17T15:15:25Z")!

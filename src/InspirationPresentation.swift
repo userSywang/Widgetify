@@ -20,6 +20,8 @@ struct InspirationEntry: Codable, Identifiable, Equatable {
     var status: String? = nil
     var priority: String? = nil
     var notionDetails: String? = nil
+    var displayContext: String { InspirationNotion.contextForDisplay(context, recordedAt: createdAt) }
+    var displayDetails: String { InspirationNotion.contextForDisplay(notionDetails ?? "", recordedAt: createdAt) }
 }
 struct InspirationDraft: Codable, Equatable {
     var text = ""
@@ -317,8 +319,8 @@ private struct InspirationEditor: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(entry.text).font(.system(size: 13)).textSelection(.enabled)
-                        if let details = entry.notionDetails, !details.isEmpty, details != entry.context, details != ([entry.context] + entry.additions.map { InspirationNotion.stamp($0.createdAt) + "\n" + $0.text }).filter({ !$0.isEmpty }).joined(separator: "\n\n") { Text("详情：" + details).font(.system(size: 12)).foregroundColor(.secondary) }
-                        if !entry.context.isEmpty { Text("当时想到：" + entry.context).font(.system(size: 12)).foregroundColor(.secondary) }
+                        if !entry.displayDetails.isEmpty, entry.displayDetails != entry.displayContext, let details = entry.notionDetails, details != ([entry.context] + entry.additions.map { InspirationNotion.stamp($0.createdAt) + "\n" + $0.text }).filter({ !$0.isEmpty }).joined(separator: "\n\n") { Text("详情：" + entry.displayDetails).font(.system(size: 12)).foregroundColor(.secondary) }
+                        if !entry.displayContext.isEmpty { Text("当时想到：" + entry.displayContext).font(.system(size: 12)).foregroundColor(.secondary) }
                         ForEach(entry.additions) { item in
                             Text(item.createdAt, style: .date).font(.system(size: 10)).foregroundColor(.secondary)
                             Text(item.text).font(.system(size: 12)).textSelection(.enabled)
@@ -513,10 +515,10 @@ private struct InspirationCard: View {
                         Text(entry.text).font(.system(size: 24, weight: .semibold)).lineSpacing(4).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                         if let latest = entry.additions.last {
                             Text("新的补充：" + latest.text).font(.system(size: 14)).lineSpacing(3).foregroundColor(ink.opacity(0.66)).padding(.top, 14)
-                        } else if !entry.context.isEmpty {
-                            Text("当时想到：" + entry.context).font(.system(size: 14)).lineSpacing(3).foregroundColor(ink.opacity(0.66)).padding(.top, 14)
-                        } else if let details = entry.notionDetails, !details.isEmpty {
-                            Text(details).font(.system(size: 14)).lineSpacing(3).foregroundColor(ink.opacity(0.66)).padding(.top, 14)
+                        } else if !entry.displayContext.isEmpty {
+                            Text("当时想到：" + entry.displayContext).font(.system(size: 14)).lineSpacing(3).foregroundColor(ink.opacity(0.66)).padding(.top, 14)
+                        } else if !entry.displayDetails.isEmpty {
+                            Text(entry.displayDetails).font(.system(size: 14)).lineSpacing(3).foregroundColor(ink.opacity(0.66)).padding(.top, 14)
                         }
                         Divider().overlay(ink.opacity(0.1)).padding(.top, 16).padding(.bottom, 12)
                         Button { model.route = .init(kind: .expand(entry.id)) } label: { Text("这一条，现在有了新想法吗…").font(.system(size: 13)).foregroundColor(ink.opacity(0.4)).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading) }.buttonStyle(.plain)
@@ -623,6 +625,7 @@ private var inspirationAttachmentKey: UInt8 = 0
     guard enabled || (preview && Bundle.main.bundleIdentifier?.hasPrefix("local.widgetify.stylepreview.inspiration.") == true) else { return }
     let window = Unmanaged<NSWindow>.fromOpaque(windowPointer).takeUnretainedValue()
     let theme = Unmanaged<NSDictionary>.fromOpaque(contextPointer).takeUnretainedValue()
+    if Bundle.main.object(forInfoDictionaryKey: "WidgetifyMediaDownloadPreview") as? Bool == true || theme["id"] as? String == String(repeating:"e2",count:16) { updateMediaDownload(window, theme); return }
     guard let source = window.contentView else { return }
     if let existing = objc_getAssociatedObject(source, &inspirationAttachmentKey) as? InspirationAttachment { existing.refresh(theme); return }
     guard let surface = nativeWidgetSurface(source) else { return }
@@ -630,6 +633,7 @@ private var inspirationAttachmentKey: UInt8 = 0
 }
 @_cdecl("WidgetifyShowInspirationSettings") public func showInspirationSettings(_ pointer: UnsafeMutableRawPointer) {
     let window = Unmanaged<NSWindow>.fromOpaque(pointer).takeUnretainedValue()
+    if Bundle.main.object(forInfoDictionaryKey: "WidgetifyMediaDownloadPreview") as? Bool == true || (window.contentView.flatMap { source -> NSDictionary? in guard let p = copyContext(Unmanaged.passUnretained(source).toOpaque()) else { return nil }; return Unmanaged<NSDictionary>.fromOpaque(p).takeRetainedValue() }?["id"] as? String == String(repeating:"e2",count:16)) { showMediaSettings(window); return }
     guard let source = window.contentView, let attachment = objc_getAssociatedObject(source, &inspirationAttachmentKey) as? InspirationAttachment else { return }
     attachment.model.route = .init(kind: .settings)
 }

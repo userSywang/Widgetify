@@ -27,7 +27,7 @@ def main():
   if k.startswith('WWant_') and any(x in k.lower() for x in ['theme','background','color']):prefs[k]=v
  seed={'revision':'notion-sync-ui-v1','preferences':prefs,'layoutData':json.dumps([widget]).encode()}
  (app/'Contents/Resources/StylePreview.plist').write_bytes(plistlib.dumps(seed))
- sources=[ROOT/'src'/s for s in ['WidgetContext.swift','WaterPresentation.swift','ShortcutCategories.swift','InspirationPresentation.swift','InspirationHistory.swift','InspirationNotion.swift','InspirationIntegration.swift']]
+ sources=[ROOT/'src'/s for s in ['WidgetContext.swift','WaterPresentation.swift','ShortcutCategories.swift','InspirationPresentation.swift','InspirationHistory.swift','InspirationNotion.swift','InspirationIntegration.swift','MediaDownload.swift']]
  if a.credential_directory:sources.append(ROOT/('experiments/notion-api-trial/BidirectionalLive.swift' if a.bidirectional_live else 'experiments/notion-api-trial/SyncEngineLive.swift'))
  context=app/'Contents/Frameworks/WidgetifyContext.dylib'
  run('xcrun','swiftc','-target','arm64-apple-macos12.0','-emit-library','-parse-as-library',*sources,'-o',context,'-Xlinker','-install_name','-Xlinker','@loader_path/WidgetifyContext.dylib')

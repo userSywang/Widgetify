@@ -1,12 +1,15 @@
 #import <AppKit/AppKit.h>
 #import <UserNotifications/UserNotifications.h>
 #import <QuartzCore/QuartzCore.h>
+#include <unistd.h>
 extern void *WidgetifyCreateWaterReminder(void *,void *,void *,void *);
 extern void *WidgetifyCreateWaterSurface(BOOL,void *);
 extern void WidgetifyUpdateInlineShortcuts(void *,void *);
 extern void WidgetifyUpdateInspirationPreview(void *,void *);
 extern BOOL WidgetifyExportInspirationPreview(void *);
 extern void WidgetifyBootstrapInspiration(void);
+extern BOOL WidgetifyClaimPrimaryInstance(void);
+extern void WidgetifyRecoverRuntimeDisplay(void);
 #import "OriginalFolderBridge.h"
 #import "ComponentIntegration.h"
 #import "ComponentSettings.h"
@@ -89,6 +92,7 @@ static NSString *const FiredKey=@"custom.enhancements.water.deliveredSlots";
         if(!IsIntegrationTest())[UNUserNotificationCenter.currentNotificationCenter getPendingNotificationRequestsWithCompletionHandler:^(NSArray<UNNotificationRequest*>*requests){NSMutableArray*ids=[NSMutableArray new];for(UNNotificationRequest*r in requests)if([r.identifier hasPrefix:@"custom.water."])[ids addObject:r.identifier];[UNUserNotificationCenter.currentNotificationCenter removePendingNotificationRequestsWithIdentifiers:ids];}];
     }
     if(self.quitting)return;
+    WidgetifyRecoverRuntimeDisplay();
     NSDate *now=NSDate.date;
     if(!self.lastScan||[now timeIntervalSinceDate:self.lastScan]>=2){
         if(IsIntegrationTest()){
@@ -102,7 +106,7 @@ static NSString *const FiredKey=@"custom.enhancements.water.deliveredSlots";
         for(NSWindow*w in NSApp.windows){NSDictionary*c=WidgetifyContext(w);if(!c)continue;NSString*i=c[@"id"];if(active && ![active containsObject:i])continue;[alive addObject:i];self.contexts[i]=c;[self.windows setObject:w forKey:i];
             if(IsInspirationPreview(i)){
                 WidgetifyUpdateInspirationPreview((__bridge void*)w,(__bridge void*)c);
-                if([NSUserDefaults.standardUserDefaults boolForKey:@"custom.inspiration.hidden"])[w orderOut:nil];
+                if(![i isEqual:@"e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2"] && [NSUserDefaults.standardUserDefaults boolForKey:@"custom.inspiration.hidden"])[w orderOut:nil];
             }else if([c[@"kind"]isEqual:@"shortcuts"])WidgetifyUpdateInlineShortcuts((__bridge void*)w,(__bridge void*)c);
             if([c[@"kind"]isEqual:@"water"] && ![NSUserDefaults.standardUserDefaults objectForKey:WidgetifyWaterKey(i)]){
                 NSMutableDictionary*config=[WidgetifyWaterConfiguration(i)mutableCopy];NSString*t=[NSUserDefaults.standardUserDefaults stringForKey:TimeKey];if(t)config[@"times"]=t;config[@"enabled"]=@([NSUserDefaults.standardUserDefaults boolForKey:EnabledKey]);[NSUserDefaults.standardUserDefaults setObject:config forKey:WidgetifyWaterKey(i)];
@@ -130,6 +134,9 @@ static NSString *const FiredKey=@"custom.enhancements.water.deliveredSlots";
     NSMenu*m=NSApp.mainMenu.numberOfItems?[NSApp.mainMenu itemAtIndex:0].submenu:nil;
     if(m && [NSBundle.mainBundle.infoDictionary[@"WidgetifyInspirationEnabled"]boolValue] && ![m itemWithTag:90743]){
         NSMenuItem *item=[[NSMenuItem alloc]initWithTitle:@"灵感组件…" action:@selector(openInspiration:) keyEquivalent:@""];item.tag=90743;item.target=self;[m insertItem:item atIndex:MIN(2,m.numberOfItems)];
+    }
+    if(m && [NSBundle.mainBundle.infoDictionary[@"WidgetifyMediaDownloadEnabled"]boolValue] && ![m itemWithTag:90744]){
+        NSMenuItem *item=[[NSMenuItem alloc]initWithTitle:@"媒体下载组件…" action:@selector(openMedia:) keyEquivalent:@""];item.tag=90744;item.target=self;[m insertItem:item atIndex:MIN(2,m.numberOfItems)];
     }
     if(m && ![m itemWithTag:90740]){
         for(NSArray*spec in @[@[@"喝水组件设置…",@"openWater:"],@[@"文件夹组件设置…",@"openFolders:"],@[@"快捷启动分类设置…",@"openShortcuts:"]]){NSMenuItem*item=[[NSMenuItem alloc]initWithTitle:spec[0] action:NSSelectorFromString(spec[1]) keyEquivalent:@""];item.target=self;item.tag=[spec[1]isEqual:@"openWater:"]?90740:([spec[1]isEqual:@"openShortcuts:"]?90742:90741);[m insertItem:item atIndex:MIN(2,m.numberOfItems)];}
@@ -169,12 +176,17 @@ static NSString *const FiredKey=@"custom.enhancements.water.deliveredSlots";
 - (void)openKind:(NSString*)kind{
     for(NSWindow*w in NSApp.windows){NSDictionary*c=WidgetifyContext(w);if(![c[@"kind"]isEqual:kind] || IsInspirationPreview(c[@"id"]))continue;[w makeKeyAndOrderFront:nil];[NSApp activateIgnoringOtherApps:YES];WidgetifyOpenOriginalSettings(w);return;}
 }
+- (void)openMedia:(id)sender{
+    for(NSWindow *window in [NSApp.windows copy]){NSDictionary *context=WidgetifyContext(window);if([context[@"id"]isEqual:@"e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2"]){WidgetifyUpdateInspirationPreview((__bridge void*)window,(__bridge void*)context);[window makeKeyAndOrderFront:nil];[NSApp activateIgnoringOtherApps:YES];return;}}
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"custom.media.addOnLaunch"];
+    NSAlert *alert=[NSAlert new];alert.messageText=@"添加媒体下载组件";alert.informativeText=@"重新打开软件后添加，已有组件和记录保留。";[alert runModal];
+}
 - (void)openInspiration:(id)sender{
     [NSUserDefaults.standardUserDefaults setBool:NO forKey:@"custom.inspiration.hidden"];
     // Focusing a desktop component should dismiss only the native component gallery,
     // so it cannot steal focus from the component's anchored editor/popover.
     for(NSWindow *other in [NSApp.windows copy])if([NSStringFromClass(other.class)isEqual:@"Widgetify.DefWindow"] && ContainsNativeView(other.contentView,@"MainView"))[other orderOut:nil];
-    for(NSWindow *window in [NSApp.windows copy]){NSDictionary *context=WidgetifyContext(window);if(IsInspirationPreview(context[@"id"])){
+    for(NSWindow *window in [NSApp.windows copy]){NSDictionary *context=WidgetifyContext(window);if(IsInspirationPreview(context[@"id"]) && ![context[@"id"]isEqual:@"e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2"]){
         WidgetifyUpdateInspirationPreview((__bridge void*)window,(__bridge void*)context);[NSApp activateIgnoringOtherApps:YES];dispatch_async(dispatch_get_main_queue(),^{[window makeKeyAndOrderFront:nil];});return;
     }}
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"custom.inspiration.addOnLaunch"];
@@ -225,7 +237,7 @@ static NSString *const FiredKey=@"custom.enhancements.water.deliveredSlots";
 }
 @end
 #ifndef ENHANCEMENTS_TEST
-__attribute__((constructor))static void LoadEnhancements(void){@autoreleasepool{if(IsStylePreview() || IsIntegrationTest())SeedStylePreview();if(!IsStylePreview())WidgetifyBootstrapInspiration();if(!IsStylePreview() && !IsIntegrationTest())WidgetifyInstallDirectoryReferences();}dispatch_async(dispatch_get_main_queue(),^{NSTimer*t=[NSTimer timerWithTimeInterval:1 repeats:YES block:^(NSTimer*t){[[WidgetifyEnhancements shared]install];}];[NSRunLoop.mainRunLoop addTimer:t forMode:NSRunLoopCommonModes];});}
+__attribute__((constructor))static void LoadEnhancements(void){@autoreleasepool{if(!WidgetifyClaimPrimaryInstance())_exit(0);if(IsStylePreview() || IsIntegrationTest())SeedStylePreview();if(!IsStylePreview())WidgetifyBootstrapInspiration();if(!IsStylePreview() && !IsIntegrationTest())WidgetifyInstallDirectoryReferences();}dispatch_async(dispatch_get_main_queue(),^{NSTimer*t=[NSTimer timerWithTimeInterval:1 repeats:YES block:^(NSTimer*t){[[WidgetifyEnhancements shared]install];}];[NSRunLoop.mainRunLoop addTimer:t forMode:NSRunLoopCommonModes];});}
 #else
 extern void WidgetifyTestCategories(void);
 int main(void){@autoreleasepool{

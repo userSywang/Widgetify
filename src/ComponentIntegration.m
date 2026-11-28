@@ -27,6 +27,7 @@ NSDictionary *WidgetifyContext(NSWindow *window){
 @end
 BOOL WidgetifyIsInspirationComponent(NSString *identifier){
     if(!identifier)return NO;
+    if([NSBundle.mainBundle.infoDictionary[@"WidgetifyMediaDownloadEnabled"]boolValue] && [identifier isEqual:@"e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2"])return YES;
     if([NSBundle.mainBundle.infoDictionary[@"WidgetifyInspirationPreviewIDs"]containsObject:identifier])return YES;
     return [NSBundle.mainBundle.infoDictionary[@"WidgetifyInspirationEnabled"]boolValue] && [identifier isEqual:@"d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1"];
 }

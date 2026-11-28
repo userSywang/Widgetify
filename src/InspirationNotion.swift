@@ -210,6 +210,25 @@ final class InspirationNotion: ObservableObject {
         if !chunk.isEmpty { chunks.append(chunk) }
         return chunks.map { ["type":"text","text":["content":$0]] }
     }
+    /// Read-only display projection for the standalone metadata paragraph emitted
+    /// by the early importer. Never alters source text, sync snapshots or Notion.
+    static func contextForDisplay(_ text: String, recordedAt: Date? = nil) -> String {
+        let pattern = #"^\s*记录时间[：:]\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))\s*$"#
+        let regex = try! NSRegularExpression(pattern:pattern)
+        let fractional = ISO8601DateFormatter(); fractional.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
+        let seconds = ISO8601DateFormatter(); seconds.formatOptions = [.withInternetDateTime]
+        var removed = false
+        let lines = text.components(separatedBy:.newlines).filter { line in
+            let range = NSRange(line.startIndex..<line.endIndex,in:line)
+            guard let match = regex.firstMatch(in:line,range:range), let valueRange = Range(match.range(at:1),in:line) else { return true }
+            let value = String(line[valueRange])
+            guard let parsed = fractional.date(from:value) ?? seconds.date(from:value) else { return true }
+            if let recordedAt, Self.stamp(parsed).prefix(16) != Self.stamp(recordedAt).prefix(16) { return true }
+            removed = true; return false
+        }
+        guard removed else { return text }
+        return lines.joined(separator:"\n").replacingOccurrences(of:"\\n{3,}",with:"\n\n",options:.regularExpression).trimmingCharacters(in:.whitespacesAndNewlines)
+    }
     static func paragraph(_ text:String) -> [String:Any] { ["object":"block","type":"paragraph","paragraph":["rich_text":rich(text)]] }
     static func title(_ entry:InspirationEntry) -> String { String((entry.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? "灵感").prefix(100)) }
     static func stamp(_ date:Date, day:Bool = false) -> String { let f = DateFormatter(); f.locale = Locale(identifier:"en_US_POSIX"); f.timeZone = TimeZone(identifier:"Asia/Shanghai"); f.dateFormat = day ? "yyyy-MM-dd" : "yyyy/MM/dd HH:mm:ss"; return f.string(from:date) }

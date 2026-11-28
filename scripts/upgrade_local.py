@@ -20,12 +20,20 @@ def main():
  if sha!=a.expected_app_sha256:p.error('The app differs from the reviewed build')
  if target.exists():p.error('Target already exists; nothing overwritten')
  commands=subprocess.check_output(['ps','-axo','command'],text=True).splitlines()
- if any(line.startswith(str(old/'Contents/MacOS/Widgetify')) for line in commands):p.error('Close the old app before upgrading')
+ installed_executables = set()
+ for candidate in Path('/Applications').glob('Widgetify*.app'):
+  try:
+   metadata=plistlib.loads((candidate/'Contents/Info.plist').read_bytes())
+  except (OSError,plistlib.InvalidFileException):
+   continue
+  if metadata.get('CFBundleIdentifier')=='local.widgetify.custom':installed_executables.add(str(candidate/'Contents/MacOS/Widgetify'))
+ installed_executables.add(str(old/'Contents/MacOS/Widgetify'))
+ if any(line == executable or line.startswith(executable+' ') for line in commands for executable in installed_executables):p.error('Close every installed Widgetify instance before upgrading')
  backup=a.backup_directory.resolve()
  if backup.exists():p.error('Choose a fresh private backup directory')
  backup.mkdir(parents=True,mode=0o700)
  subprocess.run(['ditto',str(old),str(backup/old.name)],check=True)
- for relative in ['Preferences/local.widgetify.custom.plist','Application Support/Widgetify/autosaved.widgetlist4']:
+ for relative in ['Preferences/local.widgetify.custom.plist','Application Support/Widgetify/autosaved.widgetlist4','Application Support/Widgetify/DisplayProfiles/layouts-v1.json']:
   source=library/relative
   if source.exists():shutil.copy2(source,backup/source.name);(backup/source.name).chmod(0o600)
  if notes.exists():shutil.copytree(notes,backup/'Inspiration')

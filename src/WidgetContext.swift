@@ -202,3 +202,13 @@ func restoreWidgetPosition(_ window: NSWindow, key: String, defaults: UserDefaul
     }
     window.setFrameOrigin(origin)
 }
+
+// Read identity for every native component, including types without custom UI.
+func nativeWidgetIdentity(_ window: NSWindow) -> String? {
+    guard let view=window.contentView,let host=hosting(view),var root=field(host,"_rootView") else{return nil}
+    for _ in 0..<20 {
+        if let model=field(root,"widget"),let id=field(model,"id") as? String {return id}
+        guard let next=field(root,"content") else{return nil};root=next
+    }
+    return nil
+}
